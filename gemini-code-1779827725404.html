@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>画像のデジタル表現シミュレーター | 情報Ⅰ</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --accent-color: #38bdf8;
+            --text-color: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            color: var(--accent-color);
+            margin-bottom: 5px;
+            font-size: 1.8rem;
+        }
+
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 25px;
+            max-width: 1100px;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .panel {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            flex: 1;
+            min-width: 320px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: var(--accent-color);
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent-color);
+        }
+
+        .file-input-wrapper {
+            margin-bottom: 20px;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .file-label {
+            display: block;
+            text-align: center;
+            background-color: var(--accent-color);
+            color: var(--bg-color);
+            padding: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+
+        .file-label:hover {
+            opacity: 0.9;
+        }
+
+        .viewer {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .canvas-container {
+            position: relative;
+            background: #000;
+            border-radius: 8px;
+            overflow: hidden;
+            width: 256px;
+            height: 256px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+
+        .stats-box {
+            background-color: rgba(15, 23, 42, 0.6);
+            border-radius: 6px;
+            padding: 12px;
+            margin-top: 15px;
+            font-family: monospace;
+            font-size: 0.9rem;
+        }
+
+        .stats-line {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        .rgb-inspector {
+            font-family: monospace;
+            background: #000;
+            padding: 8px;
+            border-radius: 4px;
+            width: 100%;
+            box-sizing: border-box;
+            text-align: center;
+            font-size: 0.85rem;
+        }
+
+        .color-preview {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 1px solid #fff;
+            vertical-align: middle;
+            margin-left: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>デジタル画像シミュレーター</h1>
+    <p style="color: var(--text-muted); margin: 0;">標本化・量子化・符号化・色の表現を体感しよう</p>
+</header>
+
+<div class="container">
+    <div class="panel">
+        <div class="file-input-wrapper">
+            <label>① 画像の読み込み</label>
+            <label for="imageLoader" class="file-label">好きな画像をアップロード</label>
+            <input type="file" id="imageLoader">
+        </div>
+
+        <div class="control-group">
+            <label id="labelSampling">② 標本化 (解像度): 256 x 256</label>
+            <input type="range" id="rangeSampling" min="4" max="256" step="4" value="256">
+            <p style="font-size:0.8rem; color:var(--text-muted); margin:4px 0;">1マスのサイズを変えて画像を細かく区切ります（サンプリング）。</p>
+        </div>
+
+        <div class="control-group">
+            <label id="labelQuantization">③ 量子化 (階調): 24 bit カラー</label>
+            <input type="range" id="rangeQuantization" min="1" max="8" step="1" value="8">
+            <p style="font-size:0.8rem; color:var(--text-muted); margin:4px 0;">各色(RGB)を何ビット(何段階)で表すか決めます。</p>
+        </div>
+
+        <div class="stats-box">
+            <div style="font-weight: bold; color: var(--accent-color); margin-bottom: 8px;">④ 符号化 (計算上のデータ量)</div>
+            <div class="stats-line"><span>総画素数:</span> <span id="statPixels">-</span></div>
+            <div class="stats-line"><span>1画素あたり:</span> <span id="statBitDepth">-</span></div>
+            <div class="stats-line" style="border-top: 1px solid #475569; padding-top: 5px; margin-top: 5px; font-weight: bold;">
+                <span>総データ量:</span> <span id="statTotalSize" style="color: #4ade80;">-</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel viewer">
+        <div>
+            <label style="text-align: center;">元の画像 (RGB調査)</label>
+            <div class="canvas-container">
+                <canvas id="canvasOriginal"></canvas>
+            </div>
+            <div class="rgb-inspector" id="rgbInspector">画像にマウスを乗せてRGBを測定</div>
+        </div>
+
+        <div>
+            <label style="text-align: center;">デジタル化後の画像</label>
+            <div class="canvas-container">
+                <canvas id="canvasDigital"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const imageLoader = document.getElementById('imageLoader');
+    const canvasOriginal = document.getElementById('canvasOriginal');
+    const canvasDigital = document.getElementById('canvasDigital');
+    const ctxOrig = canvasOriginal.getContext('2d');
+    const ctxDig = canvasDigital.getContext('2d');
+
+    const rangeSampling = document.getElementById('rangeSampling');
+    const rangeQuantization = document.getElementById('rangeQuantization');
+    
+    let img = new Image();
+
+    // 初期画像の作成（デフォルトでグラデーションを描画）
+    function createDefaultImage() {
+        canvasOriginal.width = 256;
+        canvasOriginal.height = 256;
+        for(let i=0; i<256; i++) {
+            for(let j=0; j<256; j++) {
+                ctxOrig.fillStyle = `rgb(${i}, ${j}, ${255 - (i+j)/2})`;
+                ctxOrig.fillRect(i, j, 1, 1);
+            }
+        }
+        img.src = canvasOriginal.toDataURL();
+    }
+
+    window.onload = () => {
+        createDefaultImage();
+    };
+
+    imageLoader.addEventListener('change', (e) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            img.onload = () => {
+                // 256x256の正方形に収まるように描画
+                canvasOriginal.width = 256;
+                canvasOriginal.height = 256;
+                ctxOrig.drawImage(img, 0, 0, 256, 256);
+                processImage();
+            };
+            img.src = event.target.result;
+        };
+        reader.readAsDataURL(e.target.files[0]);
+    });
+
+    function processImage() {
+        const sampling = parseInt(rangeSampling.value);
+        const qBit = parseInt(rangeQuantization.value); // 各色のビット数
+        
+        document.getElementById('labelSampling').innerText = `② 標本化 (解像度): ${sampling} x ${sampling}`;
+        document.getElementById('labelQuantization').innerText = `③ 量子化 (階調): ${qBit * 3} bit カラー (${Math.pow(2, qBit)}階調)`;
+
+        canvasDigital.width = sampling;
+        canvasDigital.height = sampling;
+
+        // ① 標本化（縮小してモザイクの目を決める）
+        ctxDig.drawImage(canvasOriginal, 0, 0, sampling, sampling);
+        
+        // ② 量子化（色数を減らす）
+        const imgData = ctxDig.getImageData(0, 0, sampling, sampling);
+        const data = imgData.data;
+        const levels = Math.pow(2, qBit); 
+        const step = 255 / (levels - 1);
+
+        for (let i = 0; i < data.length; i += 4) {
+            // R, G, B それぞれ量子化
+            data[i]     = Math.round(Math.round(data[i] / (255 / (levels - 1))) * step);
+            data[i + 1] = Math.round(Math.round(data[i + 1] / (255 / (levels - 1))) * step);
+            data[i + 2] = Math.round(Math.round(data[i + 2] / (255 / (levels - 1))) * step);
+        }
+        ctxDig.putImageData(imgData, 0, 0);
+
+        // ④ 符号化（データ量計算）
+        const totalPixels = sampling * sampling;
+        const bitsPerPixel = qBit * 3; // RGB合計のビット数
+        const totalBits = totalPixels * bitsPerPixel;
+        const totalBytes = totalBits / 8;
+
+        document.getElementById('statPixels').innerText = `${sampling} × ${sampling} ＝ ${totalPixels.toLocaleString()} 画素`;
+        document.getElementById('statBitDepth').innerText = `${bitsPerPixel} bit (RGB各 ${qBit} bit)`;
+        
+        let sizeText = "";
+        if (totalBytes < 1024) sizeText = `${totalBytes.toFixed(1)} Byte (${totalBits.toLocaleString()} bit)`;
+        else sizeText = `${(totalBytes / 1024).toFixed(2)} KB`;
+        document.getElementById('statTotalSize').innerText = sizeText;
+    }
+
+    [rangeSampling, rangeQuantization].forEach(input => {
+        input.addEventListener('input', processImage);
+    });
+
+    img.onload = () => { processImage(); };
+
+    // RGBインスペクター機能（元画像の上を動かしたとき）
+    canvasOriginal.addEventListener('mousemove', (e) => {
+        const rect = canvasOriginal.getBoundingClientRect();
+        const x = Math.floor((e.clientX - rect.left) * (canvasOriginal.width / rect.width));
+        const y = Math.floor((e.clientY - rect.top) * (canvasOriginal.height / rect.height));
+        
+        if (x >= 0 && x < 256 && y >= 0 && y < 256) {
+            const pixel = ctxOrig.getImageData(x, y, 1, 1).data;
+            const r = pixel[0];
+            const g = pixel[1];
+            const b = pixel[2];
+            document.getElementById('rgbInspector').innerHTML = 
+                `X:${x} Y:${y} | <span style="color:#ff6b6b">R:${r}</span> <span style="color:#51cf66">G:${g}</span> <span style="color:#339af0">B:${b}</span> <span class="color-preview" style="background:rgb(${r},${g},${b})"></span>`;
+        }
+    });
+</script>
+
+</body>
+</html>
